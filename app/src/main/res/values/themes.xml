@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Main application theme: edge-to-edge, black, no action bar. -->
+    <style name="Theme.BKNoid" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/bknoid_black</item>
+        <item name="android:colorBackground">@color/bknoid_black</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Native launch splash shown by the system before the first Compose frame.
+         The foreground and background are passed separately so the adaptive icon
+         is not cropped on Android 8-11. -->
+    <style name="Theme.BKNoid.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/bknoid_black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/ic_launcher_background</item>
+        <item name="postSplashScreenTheme">@style/Theme.BKNoid</item>
+    </style>
+
+</resources>

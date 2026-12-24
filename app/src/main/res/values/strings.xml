@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">BKNoid</string>
+    <string name="menu_start">Start</string>
+    <string name="menu_load">Load</string>
+    <string name="menu_save">Save</string>
+    <string name="menu_options">Options</string>
+    <string name="menu_records">Records</string>
+    <string name="menu_quit">Quit</string>
+</resources>
