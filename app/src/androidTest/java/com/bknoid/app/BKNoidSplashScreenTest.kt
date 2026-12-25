@@ -31,12 +31,16 @@ class BKNoidSplashScreenTest {
 
     private fun setTitleScreen(
         strings: AppStrings = EnglishStrings,
+        onStart: () -> Unit = {},
         onQuit: () -> Unit = {},
     ) {
         composeRule.setContent {
             BKNoidTheme {
                 CompositionLocalProvider(LocalAppStrings provides strings) {
-                    BKNoidSplashScreen(onQuit = onQuit)
+                    BKNoidSplashScreen(
+                        onStart = onStart,
+                        onQuit = onQuit,
+                    )
                 }
             }
         }
@@ -53,10 +57,16 @@ class BKNoidSplashScreenTest {
     }
 
     @Test
-    fun onlyQuitButtonIsEnabledInEnglish() {
-        setTitleScreen(strings = EnglishStrings)
+    fun startAndQuitAreEnabledOthersAreDisabledInEnglish() {
+        var startRequested = false
+        var quitRequested = false
+        setTitleScreen(
+            strings = EnglishStrings,
+            onStart = { startRequested = true },
+            onQuit = { quitRequested = true },
+        )
 
-        listOf("Start", "Load", "Save", "Options", "Records").forEach { label ->
+        listOf("Load", "Save", "Options", "Records").forEach { label ->
             composeRule.onNodeWithText(label)
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
@@ -64,32 +74,46 @@ class BKNoidSplashScreenTest {
             composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
         }
 
-        composeRule.onNodeWithText("Quit")
-            .assertIsDisplayed()
-            .assertIsEnabled()
-        composeRule.onAllNodesWithText("Quit", useUnmergedTree = true).assertCountEquals(1)
+        listOf("Start", "Quit").forEach { label ->
+            composeRule.onNodeWithText(label)
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
+        }
+
+        composeRule.onNodeWithText("Start").performClick()
+        assertTrue(startRequested)
+        composeRule.onNodeWithText("Quit").performClick()
+        assertTrue(quitRequested)
     }
 
     @Test
-    fun russianLabelsAreDisplayedAndQuitInvokesOnQuit() {
+    fun russianLabelsAreDisplayedAndCallbacksAreInvoked() {
+        var startRequested = false
         var quitRequested = false
         setTitleScreen(
             strings = RussianStrings,
+            onStart = { startRequested = true },
             onQuit = { quitRequested = true },
         )
 
-        listOf("Старт", "Загрузить", "Сохранить", "Настройки", "Рекорды").forEach { label ->
+        listOf("Загрузить", "Сохранить", "Настройки", "Рекорды").forEach { label ->
             composeRule.onNodeWithText(label)
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
             composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
         }
 
+        composeRule.onNodeWithText("Старт")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertTrue(startRequested)
+
         composeRule.onNodeWithText("Выход")
             .assertIsDisplayed()
             .assertIsEnabled()
             .performClick()
-
         assertTrue(quitRequested)
     }
 }

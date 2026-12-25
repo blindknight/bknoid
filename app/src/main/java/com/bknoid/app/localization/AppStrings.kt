@@ -13,6 +13,11 @@ data class AppStrings(
     val menuOptions: String,
     val menuRecords: String,
     val menuQuit: String,
+    val hudLevel: String,
+    val hudLives: String,
+    val hudScores: String,
+    val gameFieldDescription: String,
+    val gameFieldReturnAction: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -22,6 +27,11 @@ val EnglishStrings = AppStrings(
     menuOptions = "Options",
     menuRecords = "Records",
     menuQuit = "Quit",
+    hudLevel = "Level",
+    hudLives = "Lives",
+    hudScores = "Scores",
+    gameFieldDescription = "Playfield",
+    gameFieldReturnAction = "Return to menu",
 )
 
 val RussianStrings = AppStrings(
@@ -31,6 +41,11 @@ val RussianStrings = AppStrings(
     menuOptions = "Настройки",
     menuRecords = "Рекорды",
     menuQuit = "Выход",
+    hudLevel = "Уровень",
+    hudLives = "Жизни",
+    hudScores = "Очки",
+    gameFieldDescription = "Игровое поле",
+    gameFieldReturnAction = "Вернуться в меню",
 )
 
 /**

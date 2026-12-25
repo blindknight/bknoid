@@ -62,7 +62,7 @@ class LocalizationTest {
     }
 
     @Test
-    fun russianStringsTranslateEveryMenuButton() {
+    fun russianStringsTranslateEveryText() {
         val expected = AppStrings(
             menuStart = "Старт",
             menuLoad = "Загрузить",
@@ -70,8 +70,20 @@ class LocalizationTest {
             menuOptions = "Настройки",
             menuRecords = "Рекорды",
             menuQuit = "Выход",
+            hudLevel = "Уровень",
+            hudLives = "Жизни",
+            hudScores = "Очки",
+            gameFieldDescription = "Игровое поле",
+            gameFieldReturnAction = "Вернуться в меню",
         )
         assertEquals(expected, RussianStrings)
+    }
+
+    @Test
+    fun englishStringsUseRequestedHudLabels() {
+        assertEquals("Level", EnglishStrings.hudLevel)
+        assertEquals("Lives", EnglishStrings.hudLives)
+        assertEquals("Scores", EnglishStrings.hudScores)
     }
 
     @Test
@@ -85,6 +97,11 @@ class LocalizationTest {
                 strings.menuOptions,
                 strings.menuRecords,
                 strings.menuQuit,
+                strings.hudLevel,
+                strings.hudLives,
+                strings.hudScores,
+                strings.gameFieldDescription,
+                strings.gameFieldReturnAction,
             )
             assertFalse("Empty text for $language", texts.any { it.isBlank() })
         }

@@ -1,0 +1,30 @@
+Starfield background — NASA image credit and usage note
+======================================================
+
+File in the app:
+  app/src/main/res/drawable-nodpi/game_starfield.jpg
+
+Source image:
+  Title:  Creative Photography - Night Sky
+  NASA ID: KSC-20191031-PH-GEB01_0004
+  Credit:  NASA/Glenn Benson
+  Center:  Kennedy Space Center (KSC)
+  Date:    October 31, 2019
+  Details: https://images.nasa.gov/details/KSC-20191031-PH-GEB01_0004
+  Original asset:
+  https://images-assets.nasa.gov/image/KSC-20191031-PH-GEB01_0004/KSC-20191031-PH-GEB01_0004~orig.jpg
+
+Modifications made for BKNoid:
+  The original portrait photograph was cropped to its upper starfield
+  (x = 1050, y = 120, 1631 x 2900 pixels), resized to 1080 x 1920 pixels,
+  and re-encoded as JPEG. No other edits were made.
+
+Usage:
+  NASA content is generally not subject to copyright in the United States
+  and may be used for informational and educational purposes. NASA does not
+  endorse BKNoid or any other product or service. See NASA's media usage
+  guidelines for details:
+  https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+  When redistributing or reusing the image, keep the credit
+  "NASA/Glenn Benson" and do not imply endorsement by NASA.

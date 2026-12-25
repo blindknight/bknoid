@@ -63,17 +63,18 @@ private const val CompactLabelFontSizeDp = 15f
 /**
  * Fullscreen title screen: the animated BKNoid wordmark above the main menu.
  *
- * Quit is enabled and calls [onQuit]; the other buttons stay disabled until
- * their screens are implemented.
+ * Start calls [onStart] and Quit calls [onQuit]; Load, Save, Options and
+ * Records stay disabled until their screens are implemented.
  */
 @Composable
 fun BKNoidSplashScreen(
     modifier: Modifier = Modifier,
+    onStart: () -> Unit = {},
     onQuit: () -> Unit = {},
 ) {
     val strings = LocalAppStrings.current
     val menuEntries = listOf(
-        MenuEntry(strings.menuStart, enabled = false, onClick = {}),
+        MenuEntry(strings.menuStart, enabled = true, onClick = onStart),
         MenuEntry(strings.menuLoad, enabled = false, onClick = {}),
         MenuEntry(strings.menuSave, enabled = false, onClick = {}),
         MenuEntry(strings.menuOptions, enabled = false, onClick = {}),
