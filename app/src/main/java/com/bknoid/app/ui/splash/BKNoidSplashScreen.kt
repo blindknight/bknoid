@@ -17,14 +17,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.bknoid.app.R
+import com.bknoid.app.localization.EnglishStrings
+import com.bknoid.app.localization.LocalAppStrings
+import com.bknoid.app.localization.RussianStrings
 import com.bknoid.app.ui.components.BKNoidButton
 import com.bknoid.app.ui.components.BKNoidWordmark
 import com.bknoid.app.ui.theme.BKNoidTheme
@@ -34,13 +36,10 @@ object BKNoidSplashTestTags {
     const val WORDMARK = "bknoid_splash_wordmark"
 }
 
-private val MenuItems = listOf(
-    R.string.menu_start,
-    R.string.menu_load,
-    R.string.menu_save,
-    R.string.menu_options,
-    R.string.menu_records,
-    R.string.menu_quit,
+private data class MenuEntry(
+    val text: String,
+    val enabled: Boolean,
+    val onClick: () -> Unit,
 )
 
 private const val HorizontalPaddingDp = 24f
@@ -64,11 +63,24 @@ private const val CompactLabelFontSizeDp = 15f
 /**
  * Fullscreen title screen: the animated BKNoid wordmark above the main menu.
  *
- * All menu buttons are disabled for now; actions will be wired up once the
- * corresponding screens exist.
+ * Quit is enabled and calls [onQuit]; the other buttons stay disabled until
+ * their screens are implemented.
  */
 @Composable
-fun BKNoidSplashScreen(modifier: Modifier = Modifier) {
+fun BKNoidSplashScreen(
+    modifier: Modifier = Modifier,
+    onQuit: () -> Unit = {},
+) {
+    val strings = LocalAppStrings.current
+    val menuEntries = listOf(
+        MenuEntry(strings.menuStart, enabled = false, onClick = {}),
+        MenuEntry(strings.menuLoad, enabled = false, onClick = {}),
+        MenuEntry(strings.menuSave, enabled = false, onClick = {}),
+        MenuEntry(strings.menuOptions, enabled = false, onClick = {}),
+        MenuEntry(strings.menuRecords, enabled = false, onClick = {}),
+        MenuEntry(strings.menuQuit, enabled = true, onClick = onQuit),
+    )
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -122,13 +134,12 @@ fun BKNoidSplashScreen(modifier: Modifier = Modifier) {
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(buttonSpacing),
             ) {
-                MenuItems.forEach { labelResId ->
+                menuEntries.forEach { entry ->
                     BKNoidButton(
-                        text = stringResource(labelResId),
-                        // TODO: connect menu actions when game screens are added.
-                        onClick = {},
+                        text = entry.text,
+                        onClick = entry.onClick,
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = false,
+                        enabled = entry.enabled,
                         fontSize = labelFontSize,
                         height = buttonHeight,
                     )
@@ -139,15 +150,33 @@ fun BKNoidSplashScreen(modifier: Modifier = Modifier) {
 }
 
 @Preview(
-    name = "BKNoid title screen — phone portrait",
+    name = "BKNoid title screen — English",
     widthDp = 360,
     heightDp = 800,
     showBackground = true,
     backgroundColor = 0xFF000000,
 )
 @Composable
-private fun BKNoidSplashScreenPreview() {
+private fun BKNoidSplashScreenEnPreview() {
     BKNoidTheme {
-        BKNoidSplashScreen()
+        CompositionLocalProvider(LocalAppStrings provides EnglishStrings) {
+            BKNoidSplashScreen()
+        }
+    }
+}
+
+@Preview(
+    name = "BKNoid title screen — Russian",
+    widthDp = 360,
+    heightDp = 800,
+    showBackground = true,
+    backgroundColor = 0xFF000000,
+)
+@Composable
+private fun BKNoidSplashScreenRuPreview() {
+    BKNoidTheme {
+        CompositionLocalProvider(LocalAppStrings provides RussianStrings) {
+            BKNoidSplashScreen()
+        }
     }
 }

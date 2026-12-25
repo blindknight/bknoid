@@ -1,16 +1,24 @@
 package com.bknoid.app
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.bknoid.app.localization.AppStrings
+import com.bknoid.app.localization.EnglishStrings
+import com.bknoid.app.localization.LocalAppStrings
+import com.bknoid.app.localization.RussianStrings
 import com.bknoid.app.ui.splash.BKNoidSplashScreen
 import com.bknoid.app.ui.splash.BKNoidSplashTestTags
 import com.bknoid.app.ui.theme.BKNoidTheme
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -21,10 +29,15 @@ class BKNoidSplashScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setTitleScreen() {
+    private fun setTitleScreen(
+        strings: AppStrings = EnglishStrings,
+        onQuit: () -> Unit = {},
+    ) {
         composeRule.setContent {
             BKNoidTheme {
-                BKNoidSplashScreen()
+                CompositionLocalProvider(LocalAppStrings provides strings) {
+                    BKNoidSplashScreen(onQuit = onQuit)
+                }
             }
         }
     }
@@ -40,15 +53,43 @@ class BKNoidSplashScreenTest {
     }
 
     @Test
-    fun menuButtonsAreDisplayedAndDisabled() {
-        setTitleScreen()
+    fun onlyQuitButtonIsEnabledInEnglish() {
+        setTitleScreen(strings = EnglishStrings)
 
-        listOf("Start", "Load", "Save", "Options", "Records", "Quit").forEach { label ->
+        listOf("Start", "Load", "Save", "Options", "Records").forEach { label ->
             composeRule.onNodeWithText(label)
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
             // Decorative glow/sheen text layers are hidden from semantics.
             composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
         }
+
+        composeRule.onNodeWithText("Quit")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onAllNodesWithText("Quit", useUnmergedTree = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun russianLabelsAreDisplayedAndQuitInvokesOnQuit() {
+        var quitRequested = false
+        setTitleScreen(
+            strings = RussianStrings,
+            onQuit = { quitRequested = true },
+        )
+
+        listOf("Старт", "Загрузить", "Сохранить", "Настройки", "Рекорды").forEach { label ->
+            composeRule.onNodeWithText(label)
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+            composeRule.onAllNodesWithText(label, useUnmergedTree = true).assertCountEquals(1)
+        }
+
+        composeRule.onNodeWithText("Выход")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        assertTrue(quitRequested)
     }
 }

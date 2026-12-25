@@ -27,7 +27,10 @@ class MainActivity : ComponentActivity() {
         enterImmersiveMode()
         setContent {
             BKNoidTheme {
-                BKNoidApp()
+                BKNoidApp(
+                    // Quit closes the activity and removes the task from recents.
+                    onQuit = { finishAndRemoveTask() },
+                )
             }
         }
     }
