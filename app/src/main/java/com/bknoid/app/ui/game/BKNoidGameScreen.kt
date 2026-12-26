@@ -7,28 +7,39 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -41,18 +52,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.bknoid.app.R
 import com.bknoid.app.localization.EnglishStrings
@@ -68,10 +81,14 @@ import com.bknoid.app.ui.theme.PureBlack
 import com.bknoid.app.ui.theme.Silver
 import com.bknoid.app.ui.theme.SilverLight
 import com.bknoid.app.ui.theme.SilverSteel
+import kotlin.math.roundToInt
+import kotlinx.coroutines.isActive
 
 object BKNoidGameTestTags {
     const val HUD = "bknoid_game_hud"
     const val PLAYFIELD = "bknoid_game_playfield"
+    const val PADDLE = "bknoid_game_paddle"
+    const val BALL = "bknoid_game_ball"
 }
 
 private const val DefaultLevel = 1
@@ -79,8 +96,8 @@ private const val DefaultLives = 3
 private const val DefaultScores = 0
 
 // Open-bottomed "upside-down glass": rounded top and straight vertical walls.
-// The lower edge has no wall and no rounding, so the paddle will sit at the
-// open mouth of the glass.
+// The lower edge has no wall and no rounding, so the paddle sits at the open
+// mouth of the glass and lost balls fall out through it.
 private val PlayfieldTopCornerRadius = 12.dp
 private val PlayfieldShape = RoundedCornerShape(
     topStart = PlayfieldTopCornerRadius,
@@ -95,6 +112,7 @@ private val HudTopPadding = 4.dp
 private val PlayfieldTopSpacing = 8.dp
 private val PlayfieldBottomPadding = 16.dp
 private val FieldBorderWidth = 1.5.dp
+private val PaddleBottomInset = 12.dp
 private val HudLabelGlowRadius = 7.dp
 
 // Same cadence as the wordmark and buttons so the HUD belongs to the title screen.
@@ -135,7 +153,7 @@ private val HudBottomRuleBrush = Brush.horizontalGradient(
 private val PlayfieldFallbackColor = Color(0xFF02050B)
 
 // The photograph is already dark; the scrims tone it down further and pull it
-// towards the blue-silver palette so future game objects stand out clearly.
+// towards the blue-silver palette so the game objects stand out clearly.
 private val PlayfieldDimBrush = Brush.verticalGradient(
     0f to Color.Black.copy(alpha = 0.32f),
     0.48f to Color(0xFF030B1A).copy(alpha = 0.22f),
@@ -165,15 +183,25 @@ private val PlayfieldFrameBrush = Brush.linearGradient(
     1f to CobaltBlue,
 )
 
+private data class BallKey(
+    val id: Long,
+    val type: BallType,
+)
+
 /**
- * Arcade playfield draft: a black HUD with Level / Lives / Scores on top and a
- * large open-bottomed playfield with vertical walls filled with a dimmed
- * starry sky photo below.
+ * Arcade playfield: a black HUD with Level / Lives / Scores on top and a large
+ * open-bottomed playfield with vertical walls filled with a dimmed starry sky
+ * photo below. A [paddleVariant] paddle sits at the bottom of the field and
+ * follows horizontal drags within the glass walls.
  *
- * Bricks, the ball and the paddle are intentionally not drawn yet. Any tap on
- * the playfield calls [onExit] so the caller can return to the title screen;
- * the HUD is not clickable. [level], [lives] and [scores] are placeholder
- * values ready to be wired to real game state later.
+ * A classic ball rests on top of the paddle at the start; a tap anywhere on the
+ * playfield launches it up-right at 45 degrees with a speed of 15% of the field
+ * width per second. Balls reflect off the walls, the rectangular blocks and the
+ * paddle (including its rounded corners). When the last ball falls below the
+ * paddle, a life is lost; at zero lives the game is over and [onExit] is called
+ * so the caller can return to the title screen. [level], [lives] and [scores]
+ * are the starting values; lives change during play, while level and scores are
+ * still placeholders.
  */
 @Composable
 fun BKNoidGameScreen(
@@ -182,8 +210,13 @@ fun BKNoidGameScreen(
     level: Int = DefaultLevel,
     lives: Int = DefaultLives,
     scores: Int = DefaultScores,
+    paddleVariant: PaddleVariant = PaddleVariant.Classic,
 ) {
     val strings = LocalAppStrings.current
+    // Lives belong to the screen: they start from the [lives] argument and are
+    // decreased when the last ball is lost. The HUD reads this state directly,
+    // so it recomposes only when a life is actually lost.
+    var currentLives by rememberSaveable { mutableStateOf(lives.coerceAtLeast(0)) }
 
     Column(
         modifier = modifier
@@ -197,7 +230,7 @@ fun BKNoidGameScreen(
             livesLabel = strings.hudLives,
             scoresLabel = strings.hudScores,
             level = level,
-            lives = lives,
+            lives = currentLives,
             scores = scores,
         )
 
@@ -216,7 +249,12 @@ fun BKNoidGameScreen(
         ) {
             GamePlayfield(
                 fieldDescription = strings.gameFieldDescription,
-                returnActionDescription = strings.gameFieldReturnAction,
+                launchActionDescription = strings.gameFieldLaunchAction,
+                paddleVariant = paddleVariant,
+                level = level,
+                initialLives = currentLives,
+                scores = scores,
+                onLivesChanged = { currentLives = it },
                 onExit = onExit,
             )
         }
@@ -397,31 +435,117 @@ private fun HudDivider() {
 @Composable
 private fun GamePlayfield(
     fieldDescription: String,
-    returnActionDescription: String,
+    launchActionDescription: String,
+    paddleVariant: PaddleVariant,
+    level: Int,
+    initialLives: Int,
+    scores: Int,
+    onLivesChanged: (Int) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .drawBehind { drawPlayfieldAura() },
     ) {
+        val density = LocalDensity.current
+        val fieldWidthPx = constraints.maxWidth.toFloat()
+        val fieldHeightPx = constraints.maxHeight.toFloat()
+        val paddleBottomInsetPx = with(density) { PaddleBottomInset.toPx() }
+        val paddleWidth = maxWidth * paddleVariant.widthFraction
+        val paddleHeight = maxHeight * paddleVariant.heightFraction
+        val paddleHeightPx = fieldHeightPx * paddleVariant.heightFraction
+
+        val blocks = remember(fieldWidthPx, fieldHeightPx) {
+            defaultBlocks(fieldWidthPx, fieldHeightPx)
+        }
+        // The whole simulation lives in one snapshot state. It is read only in
+        // draw/layout/pointer lambdas and derived states, so flying balls do
+        // not recompose the starfield or the HUD.
+        val gameState = remember(fieldWidthPx, fieldHeightPx, paddleVariant, paddleBottomInsetPx) {
+            mutableStateOf(
+                newGame(
+                    fieldWidth = fieldWidthPx,
+                    fieldHeight = fieldHeightPx,
+                    paddleVariant = paddleVariant,
+                    paddleBottomInset = paddleBottomInsetPx,
+                    lives = initialLives,
+                    level = level,
+                    scores = scores,
+                    blocks = blocks,
+                ),
+            )
+        }
+
+        val status by remember(gameState) { derivedStateOf { gameState.value.status } }
+        val ballKeys by remember(gameState) {
+            derivedStateOf {
+                gameState.value.balls.map { ball -> BallKey(id = ball.id, type = ball.type) }
+            }
+        }
+        val isPlaying = status == GameStatus.PLAYING
+        val currentOnLivesChanged by rememberUpdatedState(onLivesChanged)
+        val currentOnExit by rememberUpdatedState(onExit)
+
+        // Physics loop. withInfiniteAnimationFrameNanos follows the display
+        // frames in production and is cancelled automatically by Compose UI
+        // tests when the test clock auto-advances, so tests never hang.
+        LaunchedEffect(isPlaying, gameState) {
+            if (!isPlaying) return@LaunchedEffect
+            var lastFrameNanos = 0L
+            while (isActive) {
+                withInfiniteAnimationFrameNanos { frameTimeNanos ->
+                    if (lastFrameNanos != 0L) {
+                        val deltaSeconds = ((frameTimeNanos - lastFrameNanos) / 1_000_000_000.0)
+                            .toFloat()
+                            .coerceIn(0f, MaxFrameDeltaSeconds)
+                        if (deltaSeconds > 0f) {
+                            val previous = gameState.value
+                            val next = previous.advance(deltaSeconds)
+                            if (next != previous) {
+                                gameState.value = next
+                                if (next.lives != previous.lives) {
+                                    currentOnLivesChanged(next.lives)
+                                }
+                            }
+                        }
+                    }
+                    lastFrameNanos = frameTimeNanos
+                }
+            }
+        }
+
+        LaunchedEffect(status) {
+            if (status == GameStatus.GAME_OVER) {
+                currentOnExit()
+            }
+        }
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(BKNoidGameTestTags.PLAYFIELD)
                 .clip(PlayfieldShape)
                 .background(PlayfieldFallbackColor)
-                .clickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = returnActionDescription,
-                    onClick = onExit,
-                )
-                .semantics { contentDescription = fieldDescription },
+                .pointerInput(paddleVariant, fieldWidthPx, gameState) {
+                    detectHorizontalDragGestures { change, dragAmount ->
+                        change.consume()
+                        gameState.value = gameState.value.movePaddleByDrag(dragAmount)
+                    }
+                }
+                .pointerInput(gameState) {
+                    detectTapGestures {
+                        gameState.value = gameState.value.launchBalls()
+                    }
+                }
+                .semantics {
+                    contentDescription = fieldDescription
+                    onClick(label = launchActionDescription) {
+                        gameState.value = gameState.value.launchBalls()
+                        true
+                    }
+                },
         ) {
             Image(
                 painter = painterResource(R.drawable.game_starfield),
@@ -452,6 +576,50 @@ private fun GamePlayfield(
                     .matchParentSize()
                     .drawBehind { drawPlayfieldFrame() },
             )
+
+            BKNoidBlocks(
+                blocks = blocks,
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            BKNoidPaddle(
+                variant = paddleVariant,
+                modifier = Modifier
+                    .offset {
+                        val center = paddleVariant.clampCenter(gameState.value.paddleCenterFraction)
+                        val leftPx = center * fieldWidthPx - paddleWidth.toPx() / 2f
+                        val topPx = fieldHeightPx - paddleHeight.toPx() - paddleBottomInsetPx
+                        IntOffset(leftPx.roundToInt(), topPx.roundToInt())
+                    }
+                    .size(width = paddleWidth, height = paddleHeight)
+                    .testTag(BKNoidGameTestTags.PADDLE),
+            )
+
+            ballKeys.forEach { ballKey ->
+                key(ballKey.id) {
+                    BKNoidBall(
+                        type = ballKey.type,
+                        modifier = Modifier
+                            .offset {
+                                val ball = gameState.value.balls.firstOrNull { it.id == ballKey.id }
+                                if (ball == null) {
+                                    IntOffset.Zero
+                                } else {
+                                    IntOffset(
+                                        (ball.x - ball.radius).roundToInt(),
+                                        (ball.y - ball.radius).roundToInt(),
+                                    )
+                                }
+                            }
+                            .size(
+                                with(density) {
+                                    (paddleHeightPx * ballKey.type.radiusScale).toDp()
+                                },
+                            )
+                            .testTag(BKNoidGameTestTags.BALL),
+                    )
+                }
+            }
         }
     }
 }

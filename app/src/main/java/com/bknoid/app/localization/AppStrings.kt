@@ -17,7 +17,7 @@ data class AppStrings(
     val hudLives: String,
     val hudScores: String,
     val gameFieldDescription: String,
-    val gameFieldReturnAction: String,
+    val gameFieldLaunchAction: String,
 )
 
 val EnglishStrings = AppStrings(
@@ -31,7 +31,7 @@ val EnglishStrings = AppStrings(
     hudLives = "Lives",
     hudScores = "Scores",
     gameFieldDescription = "Playfield",
-    gameFieldReturnAction = "Return to menu",
+    gameFieldLaunchAction = "Launch ball",
 )
 
 val RussianStrings = AppStrings(
@@ -45,7 +45,7 @@ val RussianStrings = AppStrings(
     hudLives = "Жизни",
     hudScores = "Очки",
     gameFieldDescription = "Игровое поле",
-    gameFieldReturnAction = "Вернуться в меню",
+    gameFieldLaunchAction = "Запустить шарик",
 )
 
 /**

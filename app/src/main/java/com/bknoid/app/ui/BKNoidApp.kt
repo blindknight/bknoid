@@ -24,9 +24,10 @@ private enum class BKNoidScreen {
  * Root of the application UI.
  *
  * Resolves the localized texts for the current language, provides them to the
- * screen tree and switches between the title screen and the playfield draft.
- * Start opens the game screen; tapping the playfield (or pressing Back while
- * on it) returns to the title screen.
+ * screen tree and switches between the title screen and the game screen.
+ * Start opens the game screen; pressing Back while on it, or losing the last
+ * life (the game screen calls [BKNoidGameScreen]'s onExit), returns to the
+ * title screen.
  */
 @Composable
 fun BKNoidApp(

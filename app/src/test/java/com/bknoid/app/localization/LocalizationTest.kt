@@ -74,7 +74,7 @@ class LocalizationTest {
             hudLives = "Жизни",
             hudScores = "Очки",
             gameFieldDescription = "Игровое поле",
-            gameFieldReturnAction = "Вернуться в меню",
+            gameFieldLaunchAction = "Запустить шарик",
         )
         assertEquals(expected, RussianStrings)
     }
@@ -101,7 +101,7 @@ class LocalizationTest {
                 strings.hudLives,
                 strings.hudScores,
                 strings.gameFieldDescription,
-                strings.gameFieldReturnAction,
+                strings.gameFieldLaunchAction,
             )
             assertFalse("Empty text for $language", texts.any { it.isBlank() })
         }

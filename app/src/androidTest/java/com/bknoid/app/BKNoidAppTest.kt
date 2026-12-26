@@ -1,8 +1,9 @@
 package com.bknoid.app
 
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,7 +22,7 @@ import org.junit.runner.RunWith
 class BKNoidAppTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun setApp(language: AppLanguage) {
         composeRule.setContent {
@@ -34,8 +35,15 @@ class BKNoidAppTest {
         }
     }
 
+    private fun pressBack() {
+        composeRule.activityRule.scenario.onActivity { activity ->
+            activity.onBackPressedDispatcher.onBackPressed()
+        }
+        composeRule.waitForIdle()
+    }
+
     @Test
-    fun startOpensGameScreenAndPlayfieldTapReturnsToTitle() {
+    fun startOpensGameScreenTapLaunchesBallAndBackReturnsToTitle() {
         setApp(AppLanguage.ENGLISH)
 
         composeRule.onNodeWithTag(BKNoidSplashTestTags.WORDMARK).assertIsDisplayed()
@@ -50,17 +58,26 @@ class BKNoidAppTest {
         listOf("Level", "Lives", "Scores").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
+        composeRule.onNodeWithTag(BKNoidGameTestTags.BALL, useUnmergedTree = true)
+            .assertIsDisplayed()
 
         composeRule.onNodeWithTag(BKNoidGameTestTags.PLAYFIELD)
             .assertIsDisplayed()
             .performClick()
+        composeRule.waitForIdle()
+
+        // A tap launches the ball and keeps the player on the game screen.
+        composeRule.onNodeWithTag(BKNoidGameTestTags.HUD).assertIsDisplayed()
+        composeRule.onNodeWithTag(BKNoidSplashTestTags.WORDMARK).assertDoesNotExist()
+
+        pressBack()
 
         composeRule.onNodeWithTag(BKNoidSplashTestTags.WORDMARK).assertIsDisplayed()
         composeRule.onNodeWithTag(BKNoidGameTestTags.HUD).assertDoesNotExist()
     }
 
     @Test
-    fun russianStartOpensLocalizedGameScreenAndTapReturnsToTitle() {
+    fun russianStartOpensLocalizedGameScreenAndBackReturnsToTitle() {
         setApp(AppLanguage.RUSSIAN)
 
         composeRule.onNodeWithText("Старт")
@@ -74,6 +91,11 @@ class BKNoidAppTest {
         composeRule.onNodeWithTag(BKNoidGameTestTags.PLAYFIELD)
             .assertIsDisplayed()
             .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(BKNoidGameTestTags.HUD).assertIsDisplayed()
+
+        pressBack()
 
         composeRule.onNodeWithTag(BKNoidSplashTestTags.WORDMARK).assertIsDisplayed()
         composeRule.onNodeWithText("Старт").assertIsDisplayed()
