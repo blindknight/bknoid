@@ -1,6 +1,7 @@
 package com.bknoid.app.ui.game
 
 import kotlin.math.PI
+import kotlin.math.exp
 import kotlin.math.hypot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,7 +65,8 @@ class GameEngineTest {
         assertEquals(paddle.top - ball.radius, ball.y, 0.001f)
         assertEquals(paddle.height, ball.radius * 2f, 0.001f)
         assertEquals(-pi / 4f, ball.angleRadians, 0.0001f)
-        assertEquals(FieldWidth * 0.15f, ball.speed, 0.001f)
+        assertEquals(FieldWidth * 0.25f, ball.speed, 0.001f)
+        assertEquals(25, state.fastestBallSpeedPercent())
     }
 
     @Test
@@ -412,12 +414,186 @@ class GameEngineTest {
         assertTrue(BallType.Swift.speedScale > BallType.Classic.speedScale)
         assertTrue(BallType.Heavy.radiusScale > BallType.Classic.radiusScale)
         assertTrue(BallType.Heavy.speedScale < BallType.Classic.speedScale)
-        assertEquals(FieldWidth * 0.15f, BallType.Classic.launchSpeed(FieldWidth), 0.001f)
+        assertEquals(FieldWidth * 0.25f, BallType.Classic.launchSpeed(FieldWidth), 0.001f)
         assertEquals(
-            FieldWidth * 0.15f * BallType.Swift.speedScale,
+            FieldWidth * 0.25f * BallType.Swift.speedScale,
             BallType.Swift.launchSpeed(FieldWidth),
             0.001f,
         )
+    }
+
+    @Test
+    fun paddleMovingTowardBallBoostsBallSpeedOncePerHit() {
+        val state = newTestGame()
+        val paddle = state.paddleGeometry()
+        val radius = paddle.height / 2f
+        val ball = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 250f,
+            radius = radius,
+        )
+        val movingRight = state.withFlyingBalls(ball).copy(paddleVelocityX = 500f)
+        val after = movingRight.advance(0.2f).balls.single()
+
+        assertEquals(-pi / 2f, after.angleRadians, 0.01f)
+        assertEquals(250f * PaddleHitSpeedBoost, after.speed, 0.01f)
+        assertTrue(after.velocityY < 0f)
+
+        // The boost happens once per hit, not on every physics substep.
+        val later = movingRight.advance(0.2f).advance(0.1f).balls.single()
+        assertEquals(250f * PaddleHitSpeedBoost, later.speed, 0.01f)
+    }
+
+    @Test
+    fun paddleMovingAwayFromBallDoesNotBoostSpeed() {
+        val state = newTestGame()
+        val paddle = state.paddleGeometry()
+        val radius = paddle.height / 2f
+        val ball = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 250f,
+            radius = radius,
+        )
+        val movingLeft = state.withFlyingBalls(ball).copy(paddleVelocityX = -500f)
+        val after = movingLeft.advance(0.2f).balls.single()
+
+        assertEquals(-pi / 2f, after.angleRadians, 0.01f)
+        assertEquals(250f, after.speed, 0.01f)
+    }
+
+    @Test
+    fun slowPaddleDoesNotBoostBallSpeed() {
+        val state = newTestGame()
+        val paddle = state.paddleGeometry()
+        val radius = paddle.height / 2f
+        val ball = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 250f,
+            radius = radius,
+        )
+        // Below MinPaddleBoostSpeedFraction (5% of the 1000 px field = 50 px/s).
+        val slow = state.withFlyingBalls(ball).copy(paddleVelocityX = 20f)
+        val after = slow.advance(0.2f).balls.single()
+
+        assertEquals(250f, after.speed, 0.01f)
+    }
+
+    @Test
+    fun draggingPaddleTowardBallBoostsBallSpeed() {
+        val moved = newTestGame().movePaddleByDrag(100f, deltaSeconds = 0.05f)
+        assertEquals(2000f, moved.paddleVelocityX, 0.01f)
+
+        val paddle = moved.paddleGeometry()
+        val radius = paddle.height / 2f
+        val ball = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 250f,
+            radius = radius,
+        )
+        val after = moved.withFlyingBalls(ball).advance(0.2f).balls.single()
+
+        assertEquals(250f * PaddleHitSpeedBoost, after.speed, 0.01f)
+    }
+
+    @Test
+    fun paddleMovingTowardBallBoostsRoundedCornerHitToo() {
+        val state = newTestGame()
+        val paddle = state.paddleGeometry()
+        val radius = paddle.height / 2f
+        val ball = classicBall(
+            x = paddle.left + 5f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 250f,
+            radius = radius,
+        )
+        val movingLeft = state.withFlyingBalls(ball).copy(paddleVelocityX = -500f)
+        val after = movingLeft.advance(0.2f).balls.single()
+
+        assertTrue("Corner hit should send the ball left", after.velocityX < 0f)
+        assertTrue("Corner hit should send the ball up", after.velocityY < 0f)
+        assertEquals(250f * PaddleHitSpeedBoost, after.speed, 0.01f)
+    }
+
+    @Test
+    fun paddleBoostRespectsMaximumBallSpeed() {
+        val state = newTestGame()
+        val paddle = state.paddleGeometry()
+        val radius = paddle.height / 2f
+        val nearCap = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = FieldWidth * MaxBallSpeedFraction - 10f,
+            radius = radius,
+        )
+        val capped = state.withFlyingBalls(nearCap)
+            .copy(paddleVelocityX = 500f)
+            .advance(0.2f)
+            .balls
+            .single()
+        assertEquals(FieldWidth * MaxBallSpeedFraction, capped.speed, 0.01f)
+
+        val aboveCap = classicBall(
+            x = paddle.centerX + 40f,
+            y = paddle.top - 40f,
+            angleRadians = pi / 2f,
+            speed = 800f,
+            radius = radius,
+        )
+        val unchanged = state.withFlyingBalls(aboveCap)
+            .copy(paddleVelocityX = 500f)
+            .advance(0.2f)
+            .balls
+            .single()
+        assertEquals(800f, unchanged.speed, 0.01f)
+    }
+
+    @Test
+    fun paddleVelocityDecaysAndStopsAtWalls() {
+        val moved = newTestGame().movePaddleByDrag(100f, deltaSeconds = 0.05f)
+        assertEquals(2000f, moved.paddleVelocityX, 0.01f)
+        assertEquals(0f, moved.stopPaddle().paddleVelocityX, 0.0001f)
+
+        val atWall = newTestGame().movePaddleByDrag(FieldWidth * 10f, deltaSeconds = 0.05f)
+        val pushedIntoWall = atWall.movePaddleByDrag(100f, deltaSeconds = 0.05f)
+        assertEquals(0f, pushedIntoWall.paddleVelocityX, 0.0001f)
+
+        val flying = classicBall(x = 100f, y = 100f, angleRadians = -pi / 4f, speed = 100f)
+        val decayed = moved.withFlyingBalls(flying).advance(PaddleVelocityDecaySeconds)
+        assertEquals(2000f * exp(-1f), decayed.paddleVelocityX, 1f)
+    }
+
+    @Test
+    fun fastestBallSpeedPercentReportsFastestBallRounded() {
+        assertEquals(25, newTestGame().fastestBallSpeedPercent())
+        assertEquals(0, newTestGame(lives = 0).fastestBallSpeedPercent())
+
+        val state = newTestGame()
+        val slow = classicBall(id = 1L, x = 300f, y = 500f, angleRadians = -pi / 4f, speed = 250f)
+        val fast = classicBall(id = 2L, x = 700f, y = 500f, angleRadians = -3f * pi / 4f, speed = 256f)
+        assertEquals(26, state.withFlyingBalls(slow, fast).fastestBallSpeedPercent())
+
+        val swift = state.withFlyingBalls(
+            Ball(
+                id = 1L,
+                type = BallType.Swift,
+                x = 500f,
+                y = 500f,
+                radius = 13.333f,
+                angleRadians = -pi / 4f,
+                speed = BallType.Swift.launchSpeed(FieldWidth),
+            ),
+        )
+        assertEquals(33, swift.fastestBallSpeedPercent())
     }
 
     @Test

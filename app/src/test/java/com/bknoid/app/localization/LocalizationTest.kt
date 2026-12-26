@@ -72,6 +72,7 @@ class LocalizationTest {
             menuQuit = "Выход",
             hudLevel = "Уровень",
             hudLives = "Жизни",
+            hudSpeed = "Скорость",
             hudScores = "Очки",
             gameFieldDescription = "Игровое поле",
             gameFieldLaunchAction = "Запустить шарик",
@@ -83,6 +84,7 @@ class LocalizationTest {
     fun englishStringsUseRequestedHudLabels() {
         assertEquals("Level", EnglishStrings.hudLevel)
         assertEquals("Lives", EnglishStrings.hudLives)
+        assertEquals("Speed", EnglishStrings.hudSpeed)
         assertEquals("Scores", EnglishStrings.hudScores)
     }
 
@@ -99,6 +101,7 @@ class LocalizationTest {
                 strings.menuQuit,
                 strings.hudLevel,
                 strings.hudLives,
+                strings.hudSpeed,
                 strings.hudScores,
                 strings.gameFieldDescription,
                 strings.gameFieldLaunchAction,

@@ -55,9 +55,10 @@ class BKNoidAppTest {
 
         composeRule.onNodeWithTag(BKNoidGameTestTags.HUD).assertIsDisplayed()
         composeRule.onNodeWithTag(BKNoidSplashTestTags.WORDMARK).assertDoesNotExist()
-        listOf("Level", "Lives", "Scores").forEach { label ->
+        listOf("Level", "Lives", "Speed", "Scores").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
+        composeRule.onNodeWithText("25%").assertIsDisplayed()
         composeRule.onNodeWithTag(BKNoidGameTestTags.BALL, useUnmergedTree = true)
             .assertIsDisplayed()
 
@@ -84,9 +85,10 @@ class BKNoidAppTest {
             .assertIsEnabled()
             .performClick()
 
-        listOf("Уровень", "Жизни", "Очки").forEach { label ->
+        listOf("Уровень", "Жизни", "Скорость", "Очки").forEach { label ->
             composeRule.onNodeWithText(label).assertIsDisplayed()
         }
+        composeRule.onNodeWithText("25%").assertIsDisplayed()
 
         composeRule.onNodeWithTag(BKNoidGameTestTags.PLAYFIELD)
             .assertIsDisplayed()

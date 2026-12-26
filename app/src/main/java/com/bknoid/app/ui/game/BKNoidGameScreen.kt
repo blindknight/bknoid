@@ -119,12 +119,19 @@ private val HudLabelGlowRadius = 7.dp
 private const val GradientFlowDurationMs = 5_200
 private const val GlowPulseDurationMs = 2_300
 
-private val HudLabelFontSize = 11.dp
-private val HudLabelLineHeight = 13.dp
-private val HudLabelLetterSpacing = 1.2.dp
-private val HudValueFontSize = 21.dp
-private val HudValueLineHeight = 24.dp
-private val HudValueLetterSpacing = 1.dp
+private val HudLabelFontSize = 10.dp
+private val HudLabelLineHeight = 12.dp
+private val HudLabelLetterSpacing = 1.dp
+private val HudValueFontSize = 18.dp
+private val HudValueLineHeight = 21.dp
+private val HudValueLetterSpacing = 0.5.dp
+
+// Scores show six digits, so their column gets extra room; the other three
+// columns share the rest evenly.
+private const val HudScoresWeight = 1.5f
+
+private const val InitialDragDeltaMillis = 16L
+private const val MaxDragDeltaMillis = 100L
 
 private val HudBaseStyle = TextStyle(
     fontFamily = OrbitronFamily,
@@ -189,19 +196,21 @@ private data class BallKey(
 )
 
 /**
- * Arcade playfield: a black HUD with Level / Lives / Scores on top and a large
- * open-bottomed playfield with vertical walls filled with a dimmed starry sky
- * photo below. A [paddleVariant] paddle sits at the bottom of the field and
- * follows horizontal drags within the glass walls.
+ * Arcade playfield: a black HUD with Level / Lives / Speed / Scores on top and
+ * a large open-bottomed playfield with vertical walls filled with a dimmed
+ * starry sky photo below. A [paddleVariant] paddle sits at the bottom of the
+ * field and follows horizontal drags within the glass walls.
  *
  * A classic ball rests on top of the paddle at the start; a tap anywhere on the
- * playfield launches it up-right at 45 degrees with a speed of 15% of the field
+ * playfield launches it up-right at 45 degrees with a speed of 25% of the field
  * width per second. Balls reflect off the walls, the rectangular blocks and the
- * paddle (including its rounded corners). When the last ball falls below the
- * paddle, a life is lost; at zero lives the game is over and [onExit] is called
- * so the caller can return to the title screen. [level], [lives] and [scores]
- * are the starting values; lives change during play, while level and scores are
- * still placeholders.
+ * paddle (including its rounded corners); a hit on a paddle that is moving
+ * toward the ball makes the ball faster. The Speed field shows the speed of the
+ * fastest ball as a whole percentage of the field width per second. When the
+ * last ball falls below the paddle, a life is lost; at zero lives the game is
+ * over and [onExit] is called so the caller can return to the title screen.
+ * [level], [lives] and [scores] are the starting values; lives and speed change
+ * during play, while level and scores are still placeholders.
  */
 @Composable
 fun BKNoidGameScreen(
@@ -213,10 +222,12 @@ fun BKNoidGameScreen(
     paddleVariant: PaddleVariant = PaddleVariant.Classic,
 ) {
     val strings = LocalAppStrings.current
-    // Lives belong to the screen: they start from the [lives] argument and are
-    // decreased when the last ball is lost. The HUD reads this state directly,
-    // so it recomposes only when a life is actually lost.
+    // Lives and speed belong to the screen: lives start from the [lives]
+    // argument and are decreased when the last ball is lost; speed is synced
+    // from the playfield. The HUD reads these states directly, so it recomposes
+    // only when a value actually changes, not on every animation frame.
     var currentLives by rememberSaveable { mutableStateOf(lives.coerceAtLeast(0)) }
+    var currentSpeedPercent by rememberSaveable { mutableStateOf(0) }
 
     Column(
         modifier = modifier
@@ -228,9 +239,11 @@ fun BKNoidGameScreen(
         GameHud(
             levelLabel = strings.hudLevel,
             livesLabel = strings.hudLives,
+            speedLabel = strings.hudSpeed,
             scoresLabel = strings.hudScores,
             level = level,
             lives = currentLives,
+            speedPercent = currentSpeedPercent,
             scores = scores,
         )
 
@@ -255,6 +268,7 @@ fun BKNoidGameScreen(
                 initialLives = currentLives,
                 scores = scores,
                 onLivesChanged = { currentLives = it },
+                onSpeedChanged = { currentSpeedPercent = it },
                 onExit = onExit,
             )
         }
@@ -265,9 +279,11 @@ fun BKNoidGameScreen(
 private fun GameHud(
     levelLabel: String,
     livesLabel: String,
+    speedLabel: String,
     scoresLabel: String,
     level: Int,
     lives: Int,
+    speedPercent: Int,
     scores: Int,
     modifier: Modifier = Modifier,
 ) {
@@ -279,7 +295,7 @@ private fun GameHud(
     }
 
     // The HUD is part of the game canvas: like the wordmark, its type is sized
-    // in dp rather than system font scale so all three counters always fit.
+    // in dp rather than system font scale so all four counters always fit.
     val density = LocalDensity.current
     val labelStyle = with(density) {
         HudBaseStyle.copy(
@@ -325,13 +341,23 @@ private fun GameHud(
         )
         HudDivider()
         HudItem(
+            label = speedLabel,
+            value = formatHudSpeed(speedPercent),
+            labelStyle = labelStyle,
+            valueStyle = valueStyle,
+            brush = metallicBrush,
+            glowPulse = motion.glowPulse,
+            modifier = Modifier.weight(1f),
+        )
+        HudDivider()
+        HudItem(
             label = scoresLabel,
             value = formatHudNumber(scores, digits = 6),
             labelStyle = labelStyle,
             valueStyle = valueStyle,
             brush = metallicBrush,
             glowPulse = motion.glowPulse,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(HudScoresWeight),
         )
     }
 }
@@ -378,6 +404,9 @@ private fun rememberHudMotion(): HudMotion {
 
 private fun formatHudNumber(value: Int, digits: Int): String =
     value.coerceAtLeast(0).toString().padStart(digits, '0')
+
+private fun formatHudSpeed(percent: Int): String =
+    "${percent.coerceAtLeast(0)}%"
 
 @Composable
 private fun HudItem(
@@ -441,6 +470,7 @@ private fun GamePlayfield(
     initialLives: Int,
     scores: Int,
     onLivesChanged: (Int) -> Unit,
+    onSpeedChanged: (Int) -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -486,7 +516,14 @@ private fun GamePlayfield(
         }
         val isPlaying = status == GameStatus.PLAYING
         val currentOnLivesChanged by rememberUpdatedState(onLivesChanged)
+        val currentOnSpeedChanged by rememberUpdatedState(onSpeedChanged)
         val currentOnExit by rememberUpdatedState(onExit)
+
+        // Sync the HUD speed with the freshly created session (for example
+        // 25% for the classic ball resting on the paddle, or 0% at game over).
+        LaunchedEffect(gameState) {
+            currentOnSpeedChanged(gameState.value.fastestBallSpeedPercent())
+        }
 
         // Physics loop. withInfiniteAnimationFrameNanos follows the display
         // frames in production and is cancelled automatically by Compose UI
@@ -507,6 +544,10 @@ private fun GamePlayfield(
                                 gameState.value = next
                                 if (next.lives != previous.lives) {
                                     currentOnLivesChanged(next.lives)
+                                }
+                                val nextSpeed = next.fastestBallSpeedPercent()
+                                if (nextSpeed != previous.fastestBallSpeedPercent()) {
+                                    currentOnSpeedChanged(nextSpeed)
                                 }
                             }
                         }
@@ -529,9 +570,30 @@ private fun GamePlayfield(
                 .clip(PlayfieldShape)
                 .background(PlayfieldFallbackColor)
                 .pointerInput(paddleVariant, fieldWidthPx, gameState) {
-                    detectHorizontalDragGestures { change, dragAmount ->
+                    var lastDragUptimeMillis = 0L
+                    detectHorizontalDragGestures(
+                        onDragStart = { lastDragUptimeMillis = 0L },
+                        onDragEnd = {
+                            lastDragUptimeMillis = 0L
+                            gameState.value = gameState.value.stopPaddle()
+                        },
+                        onDragCancel = {
+                            lastDragUptimeMillis = 0L
+                            gameState.value = gameState.value.stopPaddle()
+                        },
+                    ) { change, dragAmount ->
                         change.consume()
-                        gameState.value = gameState.value.movePaddleByDrag(dragAmount)
+                        val now = change.uptimeMillis
+                        val deltaMillis = if (lastDragUptimeMillis == 0L) {
+                            InitialDragDeltaMillis
+                        } else {
+                            (now - lastDragUptimeMillis).coerceIn(1L, MaxDragDeltaMillis)
+                        }
+                        lastDragUptimeMillis = now
+                        gameState.value = gameState.value.movePaddleByDrag(
+                            dragDeltaPx = dragAmount,
+                            deltaSeconds = deltaMillis / 1000f,
+                        )
                     }
                 }
                 .pointerInput(gameState) {

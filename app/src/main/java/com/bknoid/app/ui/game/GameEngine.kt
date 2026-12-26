@@ -1,9 +1,12 @@
 package com.bknoid.app.ui.game
 
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -25,6 +28,23 @@ internal const val MaxPhysicsStepSeconds = 1f / 240f
 /** Longest frame delta applied to the simulation, e.g. after returning from background. */
 internal const val MaxFrameDeltaSeconds = 0.05f
 
+/** Speed multiplier applied when the paddle meets the ball while moving toward it. */
+internal const val PaddleHitSpeedBoost = 1.10f
+
+/** Upper limit for a ball's speed as a fraction of the playfield width per second. */
+internal const val MaxBallSpeedFraction = 0.60f
+
+/** Minimum paddle speed, as a fraction of the field width per second, that boosts a hit. */
+internal const val MinPaddleBoostSpeedFraction = 0.05f
+
+/** Time constant (seconds) for the paddle velocity to fade after the last drag event. */
+internal const val PaddleVelocityDecaySeconds = 0.12f
+
+/** Drag interval assumed for the first drag event of a gesture, in seconds. */
+internal const val DefaultDragDeltaSeconds = 1f / 60f
+
+private const val MinPaddleVelocityPxPerSecond = 0.01f
+
 /**
  * Immutable snapshot of the playfield.
  *
@@ -38,6 +58,8 @@ internal data class GameState(
     val paddleVariant: PaddleVariant,
     val paddleBottomInset: Float,
     val paddleCenterFraction: Float,
+    /** Horizontal paddle velocity in pixels per second; positive means moving right. */
+    val paddleVelocityX: Float = 0f,
     val balls: List<Ball>,
     val blocks: List<GameBlock>,
     val lives: Int,
@@ -52,6 +74,17 @@ internal data class GameState(
         centerFraction = paddleCenterFraction,
         bottomInset = paddleBottomInset,
     )
+
+    /**
+     * Speed of the fastest ball on the field as a whole percentage of the
+     * playfield width per second. With several balls the HUD shows the fastest
+     * one; with no balls it shows zero.
+     */
+    fun fastestBallSpeedPercent(): Int {
+        if (fieldWidth <= 0f) return 0
+        val fastestSpeed = balls.maxOfOrNull { it.speed } ?: 0f
+        return ((fastestSpeed / fieldWidth) * 100f).roundToInt().coerceAtLeast(0)
+    }
 }
 
 /**
@@ -138,7 +171,7 @@ internal fun GameState.spawnBall(
 /**
  * Launches every ball that is currently resting on the paddle. Each ball keeps
  * the angle and speed it was spawned with (the initial ball flies up-right at
- * 45 degrees with speed 15% of the playfield width per second).
+ * 45 degrees with speed 25% of the playfield width per second).
  */
 internal fun GameState.launchBalls(): GameState {
     if (status == GameStatus.GAME_OVER) return this
@@ -147,15 +180,35 @@ internal fun GameState.launchBalls(): GameState {
         .withStatusFromBalls()
 }
 
-/** Moves the paddle by a horizontal drag and carries attached balls with it. */
-internal fun GameState.movePaddleByDrag(dragDeltaPx: Float): GameState {
+/**
+ * Moves the paddle by a horizontal drag and carries attached balls with it.
+ * [deltaSeconds] is the time since the previous drag event; it is used to
+ * estimate the paddle velocity, which in turn lets a hit on a paddle moving
+ * toward the ball add speed to the ball.
+ */
+internal fun GameState.movePaddleByDrag(
+    dragDeltaPx: Float,
+    deltaSeconds: Float = DefaultDragDeltaSeconds,
+): GameState {
+    val oldCenter = paddleCenterFraction
     val newCenter = paddleVariant.moveCenter(
-        currentCenterFraction = paddleCenterFraction,
+        currentCenterFraction = oldCenter,
         dragDeltaPx = dragDeltaPx,
         fieldWidthPx = fieldWidth,
     )
-    return withPaddleCenter(newCenter)
+    val moved = withPaddleCenter(newCenter)
+    val velocity = if (deltaSeconds.isFinite() && deltaSeconds > 0f && fieldWidth > 0f) {
+        // Use the actually applied movement so pushing against a wall stops the paddle.
+        (newCenter - oldCenter) * fieldWidth / deltaSeconds
+    } else {
+        0f
+    }
+    return moved.copy(paddleVelocityX = velocity)
 }
+
+/** Stops the paddle immediately, e.g. when the finger lifts off the screen. */
+internal fun GameState.stopPaddle(): GameState =
+    if (paddleVelocityX == 0f) this else copy(paddleVelocityX = 0f)
 
 /** Sets the paddle centre (as a fraction of the field width) and clamps it to the walls. */
 internal fun GameState.withPaddleCenter(centerFraction: Float): GameState {
@@ -198,16 +251,21 @@ private fun GameState.advanceStep(dt: Float): GameState {
         if (ball.attached) {
             surviving += ball
         } else {
-            val moved = stepBall(ball, dt, paddle)
+            val moved = stepBall(ball, dt, paddle, paddleVelocityX)
             if (moved != null) surviving += moved
         }
     }
+    val nextPaddleVelocity = decayPaddleVelocity(paddleVelocityX, dt)
 
     if (surviving.isEmpty()) {
         // The last ball left the field: lose a life and either put a fresh ball
         // on the paddle or end the game.
         val remainingLives = (lives - 1).coerceAtLeast(0)
-        val afterLoss = copy(balls = emptyList(), lives = remainingLives)
+        val afterLoss = copy(
+            balls = emptyList(),
+            lives = remainingLives,
+            paddleVelocityX = 0f,
+        )
         return if (remainingLives > 0) {
             afterLoss.spawnBallOnPaddle()
         } else {
@@ -215,10 +273,21 @@ private fun GameState.advanceStep(dt: Float): GameState {
         }
     }
 
-    return copy(balls = surviving).withStatusFromBalls()
+    return copy(balls = surviving, paddleVelocityX = nextPaddleVelocity).withStatusFromBalls()
 }
 
-private fun GameState.stepBall(ball: Ball, dt: Float, paddle: PaddleGeometry): Ball? {
+private fun decayPaddleVelocity(velocityX: Float, dt: Float): Float {
+    if (velocityX == 0f) return 0f
+    val decayed = velocityX * exp(-dt / PaddleVelocityDecaySeconds)
+    return if (abs(decayed) < MinPaddleVelocityPxPerSecond) 0f else decayed
+}
+
+private fun GameState.stepBall(
+    ball: Ball,
+    dt: Float,
+    paddle: PaddleGeometry,
+    paddleVelocityX: Float,
+): Ball? {
     var current = ball.copy(
         x = ball.x + ball.velocityX * dt,
         y = ball.y + ball.velocityY * dt,
@@ -231,7 +300,7 @@ private fun GameState.stepBall(ball: Ball, dt: Float, paddle: PaddleGeometry): B
     for (block in blocks) {
         current = current.resolveBlock(block)
     }
-    current = current.resolvePaddle(paddle)
+    current = current.resolvePaddle(paddle, paddleVelocityX, fieldWidth)
 
     if (current.y > paddle.bottom) return null
     return current
@@ -349,8 +418,15 @@ private fun Ball.resolveBlock(block: GameBlock): Ball {
  * as an inner rectangle inflated by its corner radius, so a hit on the flat top
  * reflects the ball like a horizontal wall, while a hit on a rounded corner
  * reflects it around the corner normal and changes the angle accordingly.
+ *
+ * If the paddle was moving toward the ball at the moment of impact, the ball
+ * also gains speed (see [speedAfterPaddleHit]).
  */
-private fun Ball.resolvePaddle(paddle: PaddleGeometry): Ball {
+private fun Ball.resolvePaddle(
+    paddle: PaddleGeometry,
+    paddleVelocityX: Float,
+    fieldWidth: Float,
+): Ball {
     val corner = paddle.cornerRadius
     val innerLeft = paddle.left + corner
     val innerRight = paddle.right - corner
@@ -369,7 +445,10 @@ private fun Ball.resolvePaddle(paddle: PaddleGeometry): Ball {
         // Deep overlap (should not happen with sub-stepping): push out through the top.
         val pushed = copy(y = paddle.top - radius)
         return if (velocityY > 0f) {
-            pushed.copy(angleRadians = normalizeAngle(-angleRadians))
+            pushed.copy(
+                angleRadians = normalizeAngle(-angleRadians),
+                speed = speedAfterPaddleHit(paddle, paddleVelocityX, fieldWidth),
+            )
         } else {
             pushed
         }
@@ -382,10 +461,33 @@ private fun Ball.resolvePaddle(paddle: PaddleGeometry): Ball {
     val pushed = copy(x = x + nx * penetration, y = y + ny * penetration)
     val approaching = velocityX * nx + velocityY * ny < 0f
     return if (approaching) {
-        pushed.copy(angleRadians = reflectVelocity(angleRadians, nx, ny))
+        pushed.copy(
+            angleRadians = reflectVelocity(angleRadians, nx, ny),
+            speed = speedAfterPaddleHit(paddle, paddleVelocityX, fieldWidth),
+        )
     } else {
         pushed
     }
+}
+
+/**
+ * Speed after a paddle hit. When the paddle moves toward the ball (its
+ * horizontal velocity points to the side of the paddle where the ball is) and
+ * is fast enough, the ball gains [PaddleHitSpeedBoost], capped at
+ * [MaxBallSpeedFraction] of the field width per second. A ball that is already
+ * faster than the cap keeps its speed.
+ */
+private fun Ball.speedAfterPaddleHit(
+    paddle: PaddleGeometry,
+    paddleVelocityX: Float,
+    fieldWidth: Float,
+): Float {
+    val offsetFromPaddleCentre = x - paddle.centerX
+    val paddleMovesTowardBall = offsetFromPaddleCentre * paddleVelocityX > 0f
+    val minPaddleSpeed = fieldWidth * MinPaddleBoostSpeedFraction
+    if (!paddleMovesTowardBall || abs(paddleVelocityX) < minPaddleSpeed) return speed
+    val maxSpeed = fieldWidth * MaxBallSpeedFraction
+    return (speed * PaddleHitSpeedBoost).coerceAtMost(maxOf(speed, maxSpeed))
 }
 
 /** Reflects a unit velocity at [angleRadians] about the unit normal (normalX, normalY). */

@@ -68,7 +68,7 @@ class BKNoidGameScreenTest {
         composeRule.onNodeWithTag(BKNoidGameTestTags.HUD)
             .assertIsDisplayed()
             .assertHasNoClickAction()
-        listOf("Level", "Lives", "Scores", "01", "03", "000000").forEach { text ->
+        listOf("Level", "Lives", "Speed", "Scores", "01", "03", "25%", "000000").forEach { text ->
             composeRule.onNodeWithText(text).assertIsDisplayed()
         }
         // Glow layers are decorative and hidden from semantics.
@@ -97,7 +97,7 @@ class BKNoidGameScreenTest {
             onExit = { exitRequested = true },
         )
 
-        listOf("Уровень", "Жизни", "Очки").forEach { text ->
+        listOf("Уровень", "Жизни", "Скорость", "Очки", "25%").forEach { text ->
             composeRule.onNodeWithText(text).assertIsDisplayed()
         }
         composeRule.onNodeWithTag(BKNoidGameTestTags.PLAYFIELD)
@@ -113,7 +113,7 @@ class BKNoidGameScreenTest {
     fun hudFormatsProvidedGameValues() {
         setGameScreen(level = 12, lives = 2, scores = 345)
 
-        listOf("12", "02", "000345").forEach { value ->
+        listOf("12", "02", "25%", "000345").forEach { value ->
             composeRule.onNodeWithText(value).assertIsDisplayed()
         }
     }
@@ -128,6 +128,7 @@ class BKNoidGameScreenTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("00").assertIsDisplayed()
+        composeRule.onNodeWithText("0%").assertIsDisplayed()
         assertTrue("Zero lives should end the game and request exit", exitRequested)
     }
 

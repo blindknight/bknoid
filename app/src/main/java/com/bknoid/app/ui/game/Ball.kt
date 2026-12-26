@@ -49,7 +49,7 @@ sealed class BallType(
 }
 
 /** Initial launch speed as a fraction of the playfield width per second. */
-internal const val InitialBallSpeedFraction = 0.15f
+internal const val InitialBallSpeedFraction = 0.25f
 
 /** Up-right at 45 degrees; angles are measured from +x, negative points up. */
 internal val InitialLaunchAngleRadians: Float = (-PI / 4.0).toFloat()
